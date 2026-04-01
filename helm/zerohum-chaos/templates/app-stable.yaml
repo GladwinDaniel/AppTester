@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-app-stable
+  labels:
+    app: app-stable
+    release: {{ .Release.Name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: app-stable
+  template:
+    metadata:
+      labels:
+        app: app-stable
+    spec:
+      containers:
+        - name: app-stable
+          image: "{{ .Values.appStable.image.repository }}:{{ .Values.appStable.image.tag }}"
+          imagePullPolicy: {{ .Values.appStable.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.appStable.port }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.appStable.healthCheck.path }}
+              port: {{ .Values.appStable.healthCheck.port }}
+            initialDelaySeconds: {{ .Values.appStable.healthCheck.initialDelaySeconds }}
+            periodSeconds: {{ .Values.appStable.healthCheck.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.appStable.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.appStable.resources | nindent 12 }}
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-app-stable
+spec:
+  type: {{ .Values.appStable.service.type }}
+  ports:
+    - port: {{ .Values.appStable.service.port }}
+      targetPort: {{ .Values.appStable.port }}
+  selector:
+    app: app-stable

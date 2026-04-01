@@ -1,6 +1,3 @@
-# Grafana Data Source Provisioning Configuration
-# Auto-configures Prometheus as a data source
-
 apiVersion: 1
 
 datasources:
@@ -9,13 +6,12 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
-    editable: true
+    editable: false
     jsonData:
       timeInterval: 15s
-    secureJsonData: {}
 
-  - name: TestData
-    type: testdata
+  - name: Jaeger
+    type: jaeger
     access: proxy
-    isDefault: false
-    editable: true
+    url: http://jaeger:16686
+    editable: false

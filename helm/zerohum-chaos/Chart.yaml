@@ -1,0 +1,13 @@
+apiVersion: v2
+name: zerohum-chaos
+description: Chaos-Aware Autonomous DevOps System for Self-Healing Applications
+type: application
+version: 1.0.0
+appVersion: "2.0.0"
+keywords:
+  - chaos-engineering
+  - self-healing
+  - sre
+  - devops
+maintainers:
+  - name: ZEROHUM-CHAOS Project

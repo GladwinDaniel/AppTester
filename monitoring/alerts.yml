@@ -1,0 +1,56 @@
+groups:
+  - name: zerohum_app_alerts
+    rules:
+      - alert: ContainerDown
+        expr: up{job=~"app-.*"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been unreachable for 15 seconds"
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[2m]) / rate(http_requests_total[2m]) > 0.3
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }}"
+
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[2m])) > 5
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High latency on {{ $labels.job }}"
+          description: "P95 latency is {{ $value }}s"
+
+      - alert: ErrorBudgetBurn
+        expr: (1 - (sum(rate(http_requests_total{status=~"2.."}[1h])) / sum(rate(http_requests_total[1h])))) > 0.001
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Error budget burning fast"
+          description: "Current error rate exceeds SLO error budget"
+
+  - name: zerohum_infra_alerts
+    rules:
+      - alert: HighCPU
+        expr: container_cpu_usage_seconds_total{name=~"app-.*"} > 0.8
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU on {{ $labels.name }}"
+
+      - alert: HighMemory
+        expr: container_memory_usage_bytes{name=~"app-.*"} / container_spec_memory_limit_bytes{name=~"app-.*"} > 0.85
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory on {{ $labels.name }}"

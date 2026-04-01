@@ -1,0 +1,81 @@
+replicaCount: 1
+
+appStable:
+  image:
+    repository: zerohum/app-stable
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 5000
+  service:
+    type: ClusterIP
+    port: 5001
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  healthCheck:
+    path: /health
+    port: 5000
+    initialDelaySeconds: 10
+    periodSeconds: 10
+
+appBuggy:
+  image:
+    repository: zerohum/app-buggy
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 5000
+  service:
+    type: ClusterIP
+    port: 5002
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+controller:
+  image:
+    repository: zerohum/controller
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 8000
+  service:
+    type: ClusterIP
+    port: 8000
+  env:
+    PROMETHEUS_URL: http://prometheus:9090
+    DATA_DIR: /app/data
+
+prometheus:
+  enabled: true
+  port: 9090
+
+grafana:
+  enabled: true
+  port: 3000
+  adminPassword: admin
+
+jaeger:
+  enabled: true
+  port: 16686
+
+redis:
+  enabled: true
+  port: 6379
+
+monitoring:
+  prometheus:
+    scrapeInterval: 15s
+  alerts:
+    enabled: true
+
+chaos:
+  networkChaos: true
+  diskChaos: true
+  dependencyChaos: true

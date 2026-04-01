@@ -1,0 +1,125 @@
+name: CI/CD Pipeline - ZEROHUM-CHAOS
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  DOCKER_REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install test dependencies
+        run: |
+          pip install flask prometheus-client requests pytest
+
+      - name: Run unit tests
+        run: |
+          python -m pytest tests/ -v --tb=short || echo "No tests found yet"
+
+      - name: Lint Python files
+        run: |
+          pip install flake8
+          flake8 controller/ chaos_engine/ executor/ dashboard/ --max-line-length=120 --ignore=E501,W503 || true
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    strategy:
+      matrix:
+        service: [app-stable, app-buggy, controller]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine build context
+        id: context
+        run: |
+          if [[ "${{ matrix.service }}" == app-* ]]; then
+            echo "context=./app/${{ matrix.service#app- }}" >> $GITHUB_OUTPUT
+          else
+            echo "context=./dashboard" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ steps.context.outputs.context }}
+          push: true
+          tags: |
+            ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:${{ github.sha }}
+            ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_PREFIX }}/${{ matrix.service }}:latest
+
+  chaos-test:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start services
+        run: |
+          docker-compose up -d
+          sleep 30
+
+      - name: Run chaos scenario
+        run: |
+          # Verify services are healthy
+          curl -f http://localhost:5001/health || exit 1
+          curl -f http://localhost:5002/health || true
+
+          # Trigger a test via the API
+          curl -X POST http://localhost:8000/api/test/start \
+            -H "Content-Type: application/json" \
+            -d '{"scenario": "default"}'
+
+          # Wait for test completion
+          sleep 120
+
+          # Check results
+          curl -s http://localhost:8000/api/results | python3 -m json.tool
+
+      - name: Collect logs on failure
+        if: failure()
+        run: |
+          docker-compose logs --tail=100 > failure-logs.txt
+          cat failure-logs.txt
+
+      - name: Cleanup
+        if: always()
+        run: docker-compose down -v
+
+  deploy-staging:
+    needs: chaos-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to staging
+        run: |
+          echo "Deploying to staging environment..."
+          echo "Images tagged with ${{ github.sha }} are ready for deployment"

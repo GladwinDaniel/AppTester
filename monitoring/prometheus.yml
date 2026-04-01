@@ -1,84 +1,50 @@
-# Prometheus configuration for ZEROHUM-CHAOS
-# Monitors application health, container status, and system metrics
-
 global:
-  scrape_interval: 10s
-  evaluation_interval: 10s
-  external_labels:
-    monitor: 'zerohum-chaos'
-    project: 'self-healing-devops'
+  scrape_interval: 15s
+  evaluation_interval: 15s
 
-# Alerting configuration (minimal - no alert manager)
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 alerting:
-  alert_relabel_configs: []
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
 
-# Load rules files (we'll define basic rules)
-rule_files: []
-
-# Scrape configurations
 scrape_configs:
-  # Monitor Prometheus itself
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
-    scrape_interval: 30s
-    scrape_timeout: 10s
 
-  # Monitor stable application - Port 5001
   - job_name: 'app-stable'
-    metrics_path: '/metrics'
-    scrape_interval: 5s
-    scrape_timeout: 4s
     static_configs:
-      - targets: ['app-stable:5001']
-        labels:
-          instance: 'app-stable'
-          version: 'stable'
-          service: 'application'
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
-      
-  # Monitor buggy application - Port 5002
-  - job_name: 'app-buggy'
-    metrics_path: '/metrics'
-    scrape_interval: 5s
-    scrape_timeout: 4s
-    static_configs:
-      - targets: ['app-buggy:5002']
-        labels:
-          instance: 'app-buggy'
-          version: 'buggy'
-          service: 'application'
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
+      - targets: ['app-stable:5000']
+    metrics_path: /metrics
+    scrape_interval: 10s
 
-  # Monitor dashboard test metrics - Port 8000
-  - job_name: 'zerohum-dashboard'
-    metrics_path: '/metrics'
-    scrape_interval: 5s
-    scrape_timeout: 4s
+  - job_name: 'app-buggy'
+    static_configs:
+      - targets: ['app-buggy:5000']
+    metrics_path: /metrics
+    scrape_interval: 10s
+
+  - job_name: 'controller'
     static_configs:
       - targets: ['controller:8000']
-        labels:
-          instance: 'controller'
-          service: 'zerohum-test'
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
+    metrics_path: /metrics
+    scrape_interval: 10s
 
-  # Docker container metrics (if cAdvisor is available)
-  - job_name: 'cadvisor'
-    static_configs:
-      - targets: ['cadvisor:8080']
-    metrics_path: '/metrics'
-    scrape_interval: 15s
-    scrape_timeout: 10s
-
-  # Node exporter for system metrics
   - job_name: 'node-exporter'
     static_configs:
       - targets: ['node-exporter:9100']
-    scrape_interval: 15s
-    scrape_timeout: 10s
+
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  - job_name: 'otel-collector'
+    static_configs:
+      - targets: ['otel-collector:8889']
+
+  - job_name: 'jaeger'
+    static_configs:
+      - targets: ['jaeger:14269']

@@ -1,9 +1,6 @@
-version: '3.8'
-
 services:
   # ============ Application Services ============
-  
-  # Stable application
+
   app-stable:
     container_name: app-stable
     build:
@@ -13,7 +10,8 @@ services:
       - "5001:5000"
     environment:
       - ENVIRONMENT=production
-      - FLASK_APP=app.py
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - OTEL_SERVICE_NAME=app-stable
     networks:
       - zerohum-network
     restart: unless-stopped
@@ -27,7 +25,6 @@ services:
       retries: 3
       start_period: 5s
 
-  # Buggy application (for chaos testing)
   app-buggy:
     container_name: app-buggy
     build:
@@ -37,7 +34,6 @@ services:
       - "5002:5000"
     environment:
       - ENVIRONMENT=testing
-      - FLASK_APP=app.py
     networks:
       - zerohum-network
     restart: unless-stopped
@@ -53,7 +49,6 @@ services:
 
   # ============ Monitoring Stack ============
 
-  # Prometheus
   prometheus:
     container_name: prometheus
     image: prom/prometheus:latest
@@ -61,6 +56,7 @@ services:
       - "9090:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
@@ -71,10 +67,20 @@ services:
     networks:
       - zerohum-network
     restart: unless-stopped
-    environment:
-      - TZ=UTC
 
-  # Grafana
+  alertmanager:
+    container_name: alertmanager
+    image: prom/alertmanager:latest
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+    networks:
+      - zerohum-network
+    restart: unless-stopped
+
   grafana:
     container_name: grafana
     image: grafana/grafana:latest
@@ -83,21 +89,17 @@ services:
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_SECURITY_ADMIN_USER=admin
-      - GF_INSTALL_PLUGINS=
-      - TZ=UTC
       - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning-datasources.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
       - ./monitoring/grafana/provisioning-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
-      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards/dashboards:ro
     networks:
       - zerohum-network
     restart: unless-stopped
     depends_on:
       - prometheus
 
-  # Node Exporter (for system metrics)
   node-exporter:
     container_name: node-exporter
     image: prom/node-exporter:latest
@@ -115,7 +117,6 @@ services:
       - zerohum-network
     restart: unless-stopped
 
-  # cAdvisor (for container metrics)
   cadvisor:
     container_name: cadvisor
     image: gcr.io/cadvisor/cadvisor:latest
@@ -133,12 +134,81 @@ services:
     networks:
       - zerohum-network
     restart: unless-stopped
+
+  # ============ Observability: OpenTelemetry + Jaeger ============
+
+  otel-collector:
+    container_name: otel-collector
+    image: otel/opentelemetry-collector-contrib:latest
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8889:8889"
+    volumes:
+      - ./observability/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
+    networks:
+      - zerohum-network
+    restart: unless-stopped
+    depends_on:
+      - jaeger
+
+  jaeger:
+    container_name: jaeger
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686"
+      - "4317"
     environment:
-      - TZ=UTC
+      - COLLECTOR_OTLP_ENABLED=true
+    networks:
+      - zerohum-network
+    restart: unless-stopped
+
+  # ============ Event Bus ============
+
+  redis:
+    container_name: redis
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - zerohum-network
+    restart: unless-stopped
+
+  # ============ Dependency Mock ============
+
+  dep-mock:
+    container_name: dep-mock
+    image: python:3.11-slim
+    ports:
+      - "5010:5010"
+    volumes:
+      - ./toxiproxy/dep_mock.py:/app/dep_mock.py:ro
+    command: >
+      sh -c "pip install --no-cache-dir flask && python3 /app/dep_mock.py"
+    networks:
+      - zerohum-network
+    restart: unless-stopped
+
+  # ============ Network Chaos Proxy ============
+
+  toxiproxy:
+    container_name: toxiproxy
+    image: ghcr.io/shopify/toxiproxy:latest
+    ports:
+      - "8474:8474"
+      - "20000-20010:20000-20010"
+    volumes:
+      - ./toxiproxy/config.json:/config.json:ro
+    networks:
+      - zerohum-network
+    restart: unless-stopped
 
   # ============ Control Plane ============
 
-  # Main controller and dashboard
   controller:
     container_name: controller
     build:
@@ -151,6 +221,13 @@ services:
       - DOCKER_COMPOSE_PATH=/app/docker-compose.yml
       - DATA_DIR=/app/data
       - LOG_LEVEL=INFO
+      - REDIS_URL=redis://redis:6379/0
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+      - GEMINI_API_KEY=AIzaSyASOte44mkRMj-_RcIcUrKxbb_mS9GhTOc
+      - OPENAI_API_KEY=sk-1234567890abcdef1234567890abcdef12345678
+      - LLM_PROVIDER=openai
+      - LLM_MODEL=gpt-4o-mini
+      - DEP_MOCK_URL=http://dep-mock:5010
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/app/data
@@ -166,6 +243,8 @@ services:
       - grafana
       - app-stable
       - app-buggy
+      - redis
+      - jaeger
 
   # ============ Networks ============
 
@@ -182,4 +261,6 @@ volumes:
   prometheus-data:
     driver: local
   grafana-data:
+    driver: local
+  redis-data:
     driver: local

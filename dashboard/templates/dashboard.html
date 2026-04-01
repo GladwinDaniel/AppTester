@@ -3,16 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ZEROHUM-CHAOS Dashboard</title>
+    <title>ZEROHUM-CHAOS v2 Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://d3js.org/d3.v7.min.js"></script>
 </head>
 <body>
     <div class="container">
-        <!-- Header -->
         <header class="header">
             <div class="header-content">
-                <h1>ZEROHUM-CHAOS</h1>
-                <p class="subtitle">Chaos-Aware Autonomous DevOps System for Self-Healing Applications</p>
+                <h1>ZEROHUM-CHAOS <span class="version-badge">v2</span></h1>
+                <p class="subtitle">AI-Powered Autonomous Self-Healing DevOps Platform</p>
             </div>
             <div class="header-status">
                 <div class="status-indicator" id="statusIndicator">
@@ -22,102 +22,131 @@
             </div>
         </header>
 
-        <!-- Main Content -->
         <main class="main-content">
-            <!-- Control Panel -->
-            <section class="panel control-panel">
-                <h2>Reliability Test</h2>
-                <p class="panel-description">
-                    Click "Run Test" to execute an automated reliability test. The system will inject controlled failures,
-                    detect issues, and demonstrate autonomous recovery without human intervention.
-                </p>
-                
-                <div class="test-controls">
-                    <div class="scenario-selector">
-                        <label for="scenarioSelect">Test Scenario:</label>
-                        <select id="scenarioSelect">
-                            <option value="default">Default: Container Crash & Recovery</option>
-                            <option value="container_crash">Container Crash Detection</option>
-                            <option value="crash_loop">Crash Loop & Rollback</option>
-                            <option value="degradation">Resource Degradation</option>
-                        </select>
-                    </div>
+            <!-- Tab Navigation -->
+            <div class="tab-nav">
+                <button class="tab-btn active" onclick="switchTab('control')">Control Panel</button>
+                <button class="tab-btn" onclick="switchTab('graph')">Dependency Graph</button>
+                <button class="tab-btn" onclick="switchTab('chat')">AI Chat</button>
+                <button class="tab-btn" onclick="switchTab('timeline')">Timeline</button>
+                <button class="tab-btn" onclick="switchTab('runbooks')">Runbooks</button>
+            </div>
 
-                    <div class="button-group">
-                        <button id="runBtn" class="btn btn-primary" onclick="startTest()">
-                            ▶ Run Reliability Test
-                        </button>
-                        <button id="stopBtn" class="btn btn-danger" onclick="stopTest()" disabled>
-                            ⏹ Stop Test
-                        </button>
+            <!-- Control Panel Tab -->
+            <section class="tab-content active" id="tab-control">
+                <section class="panel control-panel">
+                    <h2>Reliability Test</h2>
+                    <p class="panel-description">
+                        Run automated chaos scenarios. The system injects controlled failures,
+                        detects issues, and demonstrates autonomous recovery.
+                    </p>
+                    <div class="test-controls">
+                        <div class="scenario-selector">
+                            <label for="scenarioSelect">Test Scenario:</label>
+                            <select id="scenarioSelect">
+                                <option value="default">Default: Container Crash & Recovery</option>
+                                <option value="container_crash">Container Crash Detection</option>
+                                <option value="crash_loop">Crash Loop & Rollback</option>
+                                <option value="network_chaos">Network Chaos (Latency)</option>
+                                <option value="dependency">Dependency Failure</option>
+                                <option value="disk_chaos">Disk I/O Chaos</option>
+                                <option value="cascading">Cascading Failure</option>
+                                <option value="anomaly">Anomaly Detection</option>
+                            </select>
+                        </div>
+                        <div class="button-group">
+                            <button id="runBtn" class="btn btn-primary" onclick="startTest()">
+                                Run Reliability Test
+                            </button>
+                            <button id="stopBtn" class="btn btn-danger" onclick="stopTest()" disabled>
+                                Stop Test
+                            </button>
+                        </div>
                     </div>
-                </div>
+                    <div class="info-cards">
+                        <div class="info-card"><h3>Stable App</h3><p class="card-url"><a href="http://localhost:5001/" target="_blank">:5001</a></p></div>
+                        <div class="info-card"><h3>Buggy App</h3><p class="card-url"><a href="http://localhost:5002/" target="_blank">:5002</a></p></div>
+                        <div class="info-card"><h3>Prometheus</h3><p class="card-url"><a href="http://localhost:9090/" target="_blank">:9090</a></p></div>
+                        <div class="info-card"><h3>Grafana</h3><p class="card-url"><a href="http://localhost:3000/" target="_blank">:3000</a></p></div>
+                        <div class="info-card"><h3>Jaeger</h3><p class="card-url"><a href="http://localhost:16686/" target="_blank">:16686</a></p></div>
+                        <div class="info-card"><h3>AlertManager</h3><p class="card-url"><a href="http://localhost:9093/" target="_blank">:9093</a></p></div>
+                    </div>
+                </section>
 
-                <div class="info-cards">
-                    <div class="info-card">
-                        <h3>Stable App</h3>
-                        <p class="card-url"><a href="http://localhost:5001/" target="_blank">http://localhost:5001</a></p>
-                        <p class="card-status">Production Ready</p>
-                    </div>
-                    <div class="info-card">
-                        <h3>Buggy App</h3>
-                        <p class="card-url"><a href="http://localhost:5002/" target="_blank">http://localhost:5002</a></p>
-                        <p class="card-status">Testing</p>
-                    </div>
-                    <div class="info-card">
-                        <h3>Prometheus</h3>
-                        <p class="card-url"><a href="http://localhost:9090/graph?g0.expr=up&g0.tab=0" target="_blank">http://localhost:9090/graph</a></p>
-                        <p class="card-status">Metrics</p>
-                    </div>
-                    <div class="info-card">
-                        <h3>Grafana</h3>
-                        <p class="card-url"><a href="http://localhost:3000/d/zerohum-test-metrics" target="_blank">http://localhost:3000/d/..</a></p>
-                        <p class="card-status">Dashboard</p>
-                    </div>
-                </div>
+                <section class="panel progress-panel">
+                    <h2>Test Progress</h2>
+                    <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+                    <div class="progress-text" id="progressText">Ready to start</div>
+                </section>
+
+                <section class="panel logs-panel">
+                    <h2>Test Logs</h2>
+                    <div class="log-controls"><button onclick="clearLogs()" class="btn btn-small">Clear</button></div>
+                    <div id="logContainer" class="log-container"><p class="log-placeholder">Logs appear here</p></div>
+                </section>
+
+                <section class="panel results-panel">
+                    <h2>Test Results</h2>
+                    <div id="resultsContainer" class="results-container"><p class="results-placeholder">Run a test to see results</p></div>
+                </section>
             </section>
 
-            <!-- Test Progress -->
-            <section class="panel progress-panel">
-                <h2>Test Progress</h2>
-                <div class="progress-bar">
-                    <div id="progressFill" class="progress-fill"></div>
-                </div>
-                <div class="progress-text" id="progressText">Ready to start</div>
+            <!-- Dependency Graph Tab -->
+            <section class="tab-content" id="tab-graph">
+                <section class="panel graph-panel">
+                    <h2>Live Service Topology</h2>
+                    <p class="panel-description">Real-time service dependency graph. Green = healthy, Yellow = degraded, Red = down.</p>
+                    <div class="graph-controls">
+                        <button onclick="refreshGraph()" class="btn btn-small">Refresh</button>
+                        <label><input type="checkbox" id="autoRefreshGraph" checked> Auto-refresh</label>
+                    </div>
+                    <div id="graphContainer" class="graph-container"></div>
+                </section>
             </section>
 
-            <!-- Test Logs -->
-            <section class="panel logs-panel">
-                <h2>Test Logs</h2>
-                <div class="log-controls">
-                    <button onclick="clearLogs()" class="btn btn-small">Clear Logs</button>
-                </div>
-                <div id="logContainer" class="log-container">
-                    <p class="log-placeholder">Test logs will appear here</p>
-                </div>
+            <!-- AI Chat Tab -->
+            <section class="tab-content" id="tab-chat">
+                <section class="panel chat-panel">
+                    <h2>AI SRE Assistant</h2>
+                    <p class="panel-description">Ask questions about incidents, system health, and recovery actions.</p>
+                    <div id="chatContainer" class="chat-container"></div>
+                    <div class="chat-input-area">
+                        <input type="text" id="chatInput" placeholder="Why did the app crash at 3pm?" onkeydown="if(event.key==='Enter')sendChat()">
+                        <button onclick="sendChat()" class="btn btn-primary btn-small">Send</button>
+                    </div>
+                </section>
             </section>
 
-            <!-- Results -->
-            <section class="panel results-panel">
-                <h2>Test Results</h2>
-                <div id="resultsContainer" class="results-container">
-                    <p class="results-placeholder">Run a test to see results</p>
-                </div>
+            <!-- Timeline Tab -->
+            <section class="tab-content" id="tab-timeline">
+                <section class="panel timeline-panel">
+                    <h2>Incident Timeline</h2>
+                    <p class="panel-description">Chronological view of all events during testing.</p>
+                    <div class="timeline-controls">
+                        <button onclick="refreshTimeline()" class="btn btn-small">Refresh</button>
+                    </div>
+                    <div id="timelineContainer" class="timeline-container"><p class="placeholder">No events yet</p></div>
+                </section>
             </section>
 
-            <!-- System Information -->
+            <!-- Runbooks Tab -->
+            <section class="tab-content" id="tab-runbooks">
+                <section class="panel runbooks-panel">
+                    <h2>Auto-Generated Runbooks</h2>
+                    <p class="panel-description">Standard operating procedures generated after each incident by the AI.</p>
+                    <div id="runbooksContainer" class="runbooks-container"><p class="placeholder">Complete a test to generate runbooks</p></div>
+                </section>
+            </section>
+
             <section class="panel info-panel">
                 <h2>System Information</h2>
-                <div id="sysInfoContainer" class="sys-info-container">
-                    <p>Loading system information...</p>
-                </div>
+                <div id="sysInfoContainer" class="sys-info-container"><p>Loading...</p></div>
             </section>
         </main>
 
-        <!-- Footer -->
         <footer class="footer">
-            <p>&copy; 2026 ZEROHUM-CHAOS Project | College Final Year DevOps Project</p>
-            <p>Autonomous Self-Healing Infrastructure</p>
+            <p>ZEROHUM-CHAOS v2 | AI-Powered Self-Healing DevOps Platform</p>
+            <p>Features: LLM Reasoning | Anomaly Detection | Distributed Tracing | SLO Tracking | Circuit Breakers</p>
         </footer>
     </div>
 
